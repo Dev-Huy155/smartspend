@@ -1,0 +1,28 @@
+# Triển khai trên Render: HTTPS tự động, cấu hình biến môi trường trong dashboard.
+services:
+  - type: web
+    name: smartspend
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # nhập trong dashboard, không ghi vào file này
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true  # Render tự sinh chuỗi ngẫu nhiên
+      - key: APP_URL
+        sync: false          # ví dụ https://smartspend.onrender.com
+      - key: FORCE_HTTPS
+        value: "true"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        value: "SmartSpend <no-reply@smartspend.local>"

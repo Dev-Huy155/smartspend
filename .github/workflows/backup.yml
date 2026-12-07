@@ -1,0 +1,33 @@
+# Sao lưu CSDL hằng ngày. Cần đặt secret SMARTSPEND_DATABASE_URL trong GitHub (Settings → Secrets).
+name: Sao lưu CSDL SmartSpend
+
+on:
+  schedule:
+    - cron: '0 17 * * *'   # 00:00 giờ Việt Nam mỗi ngày (UTC+7)
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài PostgreSQL client 16
+        run: |
+          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          wget -qO- https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /etc/apt/trusted.gpg.d/pgdg.asc >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sao lưu
+        env:
+          DATABASE_URL: ${{ secrets.SMARTSPEND_DATABASE_URL }}
+          DATABASE_SSL: 'true'
+          BACKUP_KEEP: '14'
+        run: node scripts/backup.js
+      - name: Lưu file sao lưu (14 ngày)
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartspend-backup-${{ github.run_id }}
+          path: backups/*.sql
+          retention-days: 14

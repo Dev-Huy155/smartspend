@@ -1,0 +1,25 @@
+{
+  "name": "smartspend-quanly-chitieu",
+  "version": "1.0.0",
+  "description": "SmartSpend - Web quản lý chi tiêu cá nhân cho sinh viên (Node.js + Express + PostgreSQL)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "db:init": "psql $DATABASE_URL -f db/schema.sql && psql $DATABASE_URL -f db/seed.sql",
+    "test": "node --test tests/api.test.js tests/features.test.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.22.3",
+    "helmet": "^7.2.0",
+    "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^6.10.1",
+    "pg": "^8.23.1"
+  },
+  "license": "UNLICENSED"
+}
