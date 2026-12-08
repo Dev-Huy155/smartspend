@@ -21,9 +21,28 @@
     txById: {},
     rep: null,
   };
+  if (localStorage.getItem('ss_theme') === 'dark') document.body.classList.add('dark');
 
   // ---------- Tiện ích ----------
   const $ = (sel) => document.querySelector(sel);
+  const icon = (name) => {
+    const paths = {
+      grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+      wallet: '<path d="M3 7.5h15a2 2 0 0 1 2 2v8H5a2 2 0 0 1-2-2z"/><path d="M3 7.5V6a2 2 0 0 1 2-2h11v3.5"/><circle cx="16" cy="13" r="1"/>',
+      tx: '<path d="M7 7h11l-3-3M18 7l-3 3"/><path d="M17 17H6l3 3M6 17l3-3"/>',
+      budget: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 3v4M21 12h-4"/>',
+      repeat: '<path d="M20 7h-9a4 4 0 0 0-4 4v1"/><path d="m20 7-3-3M20 7l-3 3"/><path d="M4 17h9a4 4 0 0 0 4-4v-1"/><path d="m4 17 3 3M4 17l3-3"/>',
+      chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+      bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20h4"/>',
+      gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2H12v-.2a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 7.5 15a1.7 1.7 0 0 0-1.6-1H5.7v-2.6h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L7.1 8l1.8-1.8.1.1A1.7 1.7 0 0 0 11 6a1.7 1.7 0 0 0 1-1.6v-.2h2.6v.2A1.7 1.7 0 0 0 15.6 6a1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V13H20a1.7 1.7 0 0 0-.6 2z"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      moon: '<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/>',
+      trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    };
+    return `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
+  };
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Đa tiền tệ: số tiền hiển thị theo đúng loại tiền của ví hoặc ngân sách
@@ -168,24 +187,38 @@
   // ---------- Đăng nhập / đăng ký ----------
   function renderAuth(mode = 'login') {
     $('#app').innerHTML = `
-      <div class="auth-wrap"><div class="auth-card">
-        <div class="brand">SmartSpend</div>
-        <div class="sub">Quản lý chi tiêu cá nhân dành cho sinh viên</div>
-        <div class="tabs">
-          <button data-tab="login" class="${mode === 'login' ? 'active' : ''}">Đăng nhập</button>
-          <button data-tab="register" class="${mode === 'register' ? 'active' : ''}">Đăng ký</button>
-        </div>
-        <form id="auth-form">
-          ${mode === 'register' ? field('Họ và tên', 'fullName', 'text', '', 'required') : ''}
-          ${field('Email', 'email', 'email', '', 'required')}
-          ${field('Mật khẩu', 'password', 'password',
-            mode === 'register' ? 'Tối thiểu 8 ký tự, có chữ hoa, chữ thường và chữ số' : '', 'required')}
-          <div class="form-error" id="auth-error"></div>
-          <button type="submit" class="btn-primary">${mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
-        </form>
-        ${mode === 'login' ? '<p style="margin-top:10px"><a href="#" id="forgot-link">Quên mật khẩu?</a></p>' : ''}
-        ${mode === 'login' ? '<p class="muted" style="margin-top:14px">Tài khoản mẫu: an.nguyen@student.edu.vn / Password1</p>' : ''}
-      </div></div>`;
+      <div class="auth-wrap">
+        <section class="auth-visual">
+          <div class="auth-brand"><span class="brand-mark">S</span> SmartSpend</div>
+          <div>
+            <h2>Quản lý tiền của bạn, <span>kiểm soát tương lai.</span></h2>
+            <div class="auth-benefits">
+              <div class="auth-benefit"><i>✓</i><span>Theo dõi thu chi và số dư theo thời gian thực</span></div>
+              <div class="auth-benefit"><i>✓</i><span>Ngân sách thông minh cho từng danh mục</span></div>
+              <div class="auth-benefit"><i>✓</i><span>Tiết kiệm đều đặn theo mục tiêu cá nhân</span></div>
+            </div>
+          </div>
+        </section>
+        <main class="auth-panel">
+          <div class="auth-card">
+            <div class="brand-lockup"><span class="brand-mark">S</span> SmartSpend</div>
+            <div class="sub">${mode === 'login' ? 'Chào mừng trở lại! Hãy tiếp tục hành trình tài chính.' : 'Tạo tài khoản để bắt đầu quản lý tài chính thông minh.'}</div>
+            <div class="tabs">
+              <button data-tab="login" class="${mode === 'login' ? 'active' : ''}">Đăng nhập</button>
+              <button data-tab="register" class="${mode === 'register' ? 'active' : ''}">Đăng ký</button>
+            </div>
+            <form id="auth-form">
+              ${mode === 'register' ? field('Họ và tên', 'fullName', 'text', '', 'required') : ''}
+              ${field('Email', 'email', 'email', '', 'required')}
+              ${field('Mật khẩu', 'password', 'password',
+                mode === 'register' ? 'Tối thiểu 8 ký tự, có chữ hoa, chữ thường và chữ số' : '', 'required')}
+              ${mode === 'login' ? '<div style="text-align:right;margin:-4px 0 12px"><a href="#" id="forgot-link">Quên mật khẩu?</a></div>' : ''}
+              <div class="form-error" id="auth-error"></div>
+              <button type="submit" class="btn-primary" style="width:100%;height:46px">${mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
+            </form>
+          </div>
+        </main>
+      </div>`;
 
     $('#app').querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => renderAuth(b.dataset.tab)));
     const forgotLink = $('#forgot-link');
@@ -334,35 +367,62 @@
 
   // ---------- Khung ứng dụng và điều hướng ----------
   const NAV = [
-    ['#/dashboard', 'Tổng quan', '🏠'],
-    ['#/transactions', 'Giao dịch', '💸'],
-    ['#/wallets', 'Ví & danh mục', '👛'],
-    ['#/budgets', 'Ngân sách', '🎯'],
-    ['#/planning', 'Định kỳ & tiết kiệm', '🔁'],
-    ['#/reports', 'Báo cáo', '📊'],
-    ['#/notifications', 'Thông báo', '🔔'],
-    ['#/settings', 'Cài đặt', '⚙️'],
+    ['#/dashboard', 'Tổng quan', 'grid'],
+    ['#/transactions', 'Giao dịch', 'tx'],
+    ['#/wallets', 'Ví & danh mục', 'wallet'],
+    ['#/budgets', 'Ngân sách', 'budget'],
+    ['#/planning', 'Định kỳ & tiết kiệm', 'repeat'],
+    ['#/reports', 'Báo cáo', 'chart'],
+    ['#/notifications', 'Thông báo', 'bell'],
+    ['#/settings', 'Cài đặt', 'gear'],
   ];
 
   function renderShell(active) {
     const items = [...NAV];
-    if (state.user.role === 'ADMIN') items.push(['#/admin', 'Quản trị', '🛠️']);
+    if (state.user.role === 'ADMIN') items.push(['#/admin', 'Quản trị', 'shield']);
+    const initials = String(state.user.fullName || state.user.email || 'S').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
     $('#app').innerHTML = `
       <div class="shell">
         <aside class="sidebar">
-          <div class="brand">SmartSpend</div>
+          <div class="brand"><span class="brand-mark">S</span><span>SmartSpend</span></div>
+          <div class="nav-label">Không gian làm việc</div>
           ${items.map(([h, t, i]) => `
-            <a href="${h}" class="${h === active ? 'active' : ''}">
-              <span>${i} ${t}</span>
+            <a href="${h}" class="nav-link ${h === active ? 'active' : ''}">
+              ${icon(i)}
+              <span>${t}</span>
               ${h === '#/notifications' ? '<span class="badge" id="nav-badge" hidden>0</span>' : ''}
             </a>`).join('')}
           <div class="spacer"></div>
-          <div class="me">${esc(state.user.fullName)}<br>${esc(state.user.email)}</div>
-          <a href="#" id="logout">Đăng xuất</a>
+          <div class="me"><strong>${esc(state.user.fullName)}</strong>${esc(state.user.email)}</div>
+          <a href="#" id="logout" class="nav-link"><span class="nav-icon">↪</span><span>Đăng xuất</span></a>
         </aside>
-        <main class="main" id="view"></main>
+        <div class="app-area">
+          <header class="topbar">
+            <div class="global-search">${icon('search')}<input id="global-search" type="search" placeholder="Tìm kiếm giao dịch, ví, danh mục..." aria-label="Tìm kiếm toàn hệ thống"><span class="search-key">⌘K</span></div>
+            <div class="topbar-actions">
+              <button class="icon-btn" id="theme-toggle" title="Chuyển giao diện sáng/tối" aria-label="Chuyển giao diện sáng/tối">${icon('moon')}</button>
+              <button class="icon-btn" id="top-notifications" title="Thông báo" aria-label="Thông báo">${icon('bell')}</button>
+              <button class="btn-primary" id="quick-add">${icon('plus')}<span class="quick-label">Nạp nhanh</span></button>
+              <div class="avatar" title="${esc(state.user.fullName)}">${esc(initials)}</div>
+            </div>
+          </header>
+          <main class="main" id="view"></main>
+        </div>
       </div>`;
     $('#logout').onclick = (e) => { e.preventDefault(); logout(); };
+    $('#theme-toggle').onclick = () => {
+      document.body.classList.toggle('dark');
+      localStorage.setItem('ss_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+    };
+    $('#top-notifications').onclick = () => go('#/notifications');
+    $('#quick-add').onclick = () => guard(txModal);
+    const search = $('#global-search');
+    search.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      state.txFilters = { q: search.value.trim() };
+      state.txPage = 1;
+      go('#/transactions');
+    };
   }
 
   function updateBadge(n) {
@@ -476,31 +536,50 @@
     const d = await api('GET', '/api/dashboard');
     updateBadge(d.unreadNotifications);
     $('#view').innerHTML = `
-      <h1>Tổng quan</h1>
+      <div class="page-head">
+        <div>
+          <h1>Chào buổi sáng, ${esc((state.user.fullName || '').split(' ').slice(-1)[0] || 'bạn')} 👋</h1>
+          <p class="page-subtitle">Chúc bạn một ngày quản lý tài chính hiệu quả.</p>
+        </div>
+        <button class="btn-primary" id="dash-add">+ Thêm giao dịch</button>
+      </div>
       <div class="grid-cards">
-        ${stat('Tổng số dư', totalsText(d.totals))}
-        ${stat('Thu tháng này', `<span class="income">▲ ${vnd(d.month.income)}</span>`)}
-        ${stat('Chi tháng này', `<span class="expense">▼ ${vnd(d.month.expense)}</span>`)}
-        ${stat('Còn lại tháng này', vnd(d.month.net))}
+        <div class="card stat">
+          <div class="stat-top"><div class="stat-icon">${icon('wallet')}</div><span class="delta">Tất cả ví</span></div>
+          <div><div class="label">Tổng số dư</div><div class="value">${totalsText(d.totals)}</div></div>
+        </div>
+        <div class="card stat">
+          <div class="stat-top"><div class="stat-icon income">${icon('trend')}</div><span class="delta">Tháng này</span></div>
+          <div><div class="label">Thu nhập</div><div class="value income">+ ${vnd(d.month.income)}</div></div>
+        </div>
+        <div class="card stat">
+          <div class="stat-top"><div class="stat-icon expense">${icon('tx')}</div><span class="delta" style="background:var(--expense-soft);color:var(--expense)">Tháng này</span></div>
+          <div><div class="label">Chi tiêu</div><div class="value expense">− ${vnd(d.month.expense)}</div></div>
+        </div>
+        <div class="card stat">
+          <div class="stat-top"><div class="stat-icon warning">${icon('budget')}</div><span class="delta" style="background:var(--warning-soft);color:var(--warning)">Khả dụng</span></div>
+          <div><div class="label">Còn lại</div><div class="value">${vnd(d.month.net)}</div></div>
+        </div>
       </div>
       <div class="two-col">
         <div class="card">
-          <div class="toolbar"><h2>Ngân sách</h2><a href="#/budgets">Quản lý →</a></div>
+          <div class="toolbar"><h2>Tiến độ ngân sách</h2><a class="view-link" href="#/budgets">Quản lý →</a></div>
           ${d.budgets.length
-            ? d.budgets.map((b) => `<div style="margin-bottom:14px">${budgetItem(b)}</div>`).join('')
+            ? d.budgets.map((b) => `<div class="budget-row">${budgetItem(b)}</div>`).join('')
             : '<div class="empty">Chưa có ngân sách. <a href="#/budgets">Đặt ngân sách</a></div>'}
         </div>
         <div class="card">
-          <div class="toolbar"><h2>Ví của bạn</h2><a href="#/wallets">Quản lý →</a></div>
+          <div class="toolbar"><h2>Số dư theo ví</h2><a class="view-link" href="#/wallets">Quản lý →</a></div>
           <table><tbody>
-            ${d.wallets.map((w) => `<tr><td>${esc(w.wallet_name)}<div class="muted">${LABEL.wallet[w.wallet_type]}</div></td><td class="num">${money(w.balance, w.currency)}</td></tr>`).join('')}
+            ${d.wallets.map((w) => `<tr><td><strong>${esc(w.wallet_name)}</strong><div class="muted">${LABEL.wallet[w.wallet_type]}</div></td><td class="num"><strong>${money(w.balance, w.currency)}</strong></td></tr>`).join('')}
           </tbody></table>
         </div>
       </div>
       <div class="card">
-        <div class="toolbar"><h2>Giao dịch gần đây</h2><a href="#/transactions">Xem tất cả →</a></div>
+        <div class="toolbar"><h2>Giao dịch gần đây</h2><a class="view-link" href="#/transactions">Xem tất cả →</a></div>
         ${txTable(d.recent, { compact: true })}
       </div>`;
+    $('#dash-add').onclick = () => guard(txModal);
   };
 
   // ---------- Giao dịch ----------
@@ -516,7 +595,7 @@
           <button class="btn-primary" id="btn-add-tx">+ Thêm giao dịch</button>
         </div>
       </div>
-      <form class="card" id="filter-form">
+      <form class="card filter-card" id="filter-form">
         <div class="form-row">
           <div class="field"><label>Từ ngày</label><input type="date" name="from" value="${esc(f.from || '')}"></div>
           <div class="field"><label>Đến ngày</label><input type="date" name="to" value="${esc(f.to || '')}"></div>
@@ -543,7 +622,7 @@
           <button class="btn-primary" type="submit">Lọc</button>
         </div>
       </form>
-      <div class="card" id="tx-list"><div class="empty">Đang tải...</div></div>`;
+      <div class="card table-card" id="tx-list"><div class="empty">Đang tải...</div></div>`;
 
     $('#btn-add-tx').onclick = () => txModal();
     $('#btn-export').onclick = () => guard(() => exportCsv(state.txFilters));
@@ -1197,10 +1276,17 @@
   VIEWS['#/settings'] = async () => {
     const u = state.user;
     $('#view').innerHTML = `
-      <h1>Cài đặt</h1>
+      <div class="page-head"><div><h1>Cài đặt</h1><p class="page-subtitle">Quản lý hồ sơ, bảo mật và giao diện.</p></div></div>
+      <div class="two-col">
       <div class="card">
         <h2>Thông tin tài khoản</h2>
         <p><strong>${esc(u.fullName)}</strong><br><span class="muted">${esc(u.email)}</span></p>
+      </div>
+      <div class="card">
+        <h2>Giao diện</h2>
+        <p class="muted">Chọn chế độ sáng hoặc tối cho trải nghiệm của bạn.</p>
+        <button id="settings-theme">${document.body.classList.contains('dark') ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}</button>
+      </div>
       </div>
       <div class="card">
         <h2>Đổi mật khẩu</h2>
@@ -1227,6 +1313,12 @@
       } catch (err) {
         if (err.message !== 'expired') $('#pw-error').textContent = err.message;
       }
+    };
+    $('#settings-theme').onclick = () => {
+      document.body.classList.toggle('dark');
+      const dark = document.body.classList.contains('dark');
+      localStorage.setItem('ss_theme', dark ? 'dark' : 'light');
+      $('#settings-theme').textContent = dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
     };
     $('#btn-logout').onclick = () => logout();
   };
