@@ -198,16 +198,19 @@ function createApp(services = buildServices()) {
 
   // ---------- Ví (Module 1) ----------
   app.get('/api/wallets', wrap(async (req, res) => {
-    res.json(await s.walletService.listWallets(req.user.id));
+    res.json(await s.walletService.listWallets(req.user.id, req.query.includeArchived === 'true'));
   }));
   app.post('/api/wallets', wrap(async (req, res) => {
     res.status(201).json(await s.walletService.createWallet(req.user.id, req.body || {}));
   }));
   app.put('/api/wallets/:id', wrap(async (req, res) => {
-    res.json(await s.walletService.renameWallet(req.user.id, Number(req.params.id), (req.body || {}).name));
+    res.json(await s.walletService.renameWallet(req.user.id, Number(req.params.id), req.body || {}));
   }));
   app.post('/api/wallets/:id/archive', wrap(async (req, res) => {
     res.json(await s.walletService.archiveWallet(req.user.id, Number(req.params.id)));
+  }));
+  app.post('/api/wallets/:id/restore', wrap(async (req, res) => {
+    res.json(await s.walletService.restoreWallet(req.user.id, Number(req.params.id)));
   }));
   app.get('/api/wallet-types', (req, res) => res.json(WALLET_TYPES));
 

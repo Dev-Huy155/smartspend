@@ -786,6 +786,9 @@
 
   VIEWS['#/wallets'] = async () => {
     const r = await refs(true);
+    const all = await api('GET', '/api/wallets?includeArchived=true');
+    const tab = state.walletTab || 'ACTIVE';
+    const visibleWallets = all.wallets.filter((w) => tab === 'ARCHIVED' ? w.is_archived : tab === 'ALL' ? true : !w.is_archived);
     $('#view').innerHTML = `
       <div class="toolbar">
         <h1>Ví & danh mục</h1>
@@ -794,17 +797,29 @@
           <button id="btn-add-cat">+ Thêm danh mục</button>
         </div>
       </div>
-      <div class="grid-cards">
-        ${r.wallets.map((w) => `
-          <div class="card stat" style="margin:0">
-            <div class="label">${LABEL.wallet[w.wallet_type]} · ${esc(w.currency)}</div>
-            <div style="font-weight:600;margin:4px 0">${esc(w.wallet_name)}</div>
-            <div class="value">${money(w.balance, w.currency)}</div>
-            <div style="margin-top:10px;display:flex;gap:6px">
-              <button class="btn-small" data-rename="${w.wallet_id}" data-name="${esc(w.wallet_name)}">Đổi tên</button>
-              <button class="btn-small btn-danger" data-archive="${w.wallet_id}">Lưu trữ</button>
+      <div class="tabs wallet-tabs">
+        <button data-wallet-tab="ACTIVE" class="${tab === 'ACTIVE' ? 'active' : ''}">Đang dùng</button>
+        <button data-wallet-tab="ALL" class="${tab === 'ALL' ? 'active' : ''}">Tất cả</button>
+        <button data-wallet-tab="ARCHIVED" class="${tab === 'ARCHIVED' ? 'active' : ''}">Đã lưu trữ</button>
+      </div>
+      <div class="wallet-grid">
+        ${visibleWallets.length ? visibleWallets.map((w) => `
+          <article class="wallet-card ${w.is_archived ? 'archived' : ''}">
+            <div class="wallet-card-top">
+              <div class="wallet-logo" style="background:${esc(w.wallet_color || '#2563EB')}22;color:${esc(w.wallet_color || '#2563EB')}">${esc(w.provider ? w.provider[0] : 'S')}</div>
+              <span class="tag ${w.is_archived ? 'archived' : 'default'}">${w.is_archived ? 'Đã lưu trữ' : 'Đang hoạt động'}</span>
             </div>
-          </div>`).join('')}
+            <div class="wallet-type">${esc(w.provider || LABEL.wallet[w.wallet_type])}${w.account_last4 ? ' •••• ' + esc(w.account_last4) : ''}</div>
+            <h3>${esc(w.wallet_name)}</h3>
+            <div class="wallet-balance">${money(w.balance, w.currency)}</div>
+            <div class="wallet-meta"><span>${LABEL.wallet[w.wallet_type]}</span><span>${esc(w.currency)}</span></div>
+            <div class="wallet-actions">
+              ${w.is_archived
+                ? `<button class="btn-small" data-wallet-restore="${w.wallet_id}">Kích hoạt lại</button>`
+                : `<button class="btn-small" data-wallet-edit="${w.wallet_id}">Chỉnh sửa</button>
+                   <button class="btn-small btn-danger" data-archive="${w.wallet_id}">Lưu trữ</button>`}
+            </div>
+          </article>`).join('') : '<div class="card empty" style="grid-column:1/-1">Chưa có ví trong nhóm này.</div>'}
       </div>
       <div class="two-col">
         <div class="card"><h2>Danh mục thu nhập</h2>${catList(r.categories, 'INCOME')}</div>
@@ -814,8 +829,19 @@
 
     $('#btn-add-wallet').onclick = () => walletModal();
     $('#btn-add-cat').onclick = () => categoryModal();
-    $('#view').querySelectorAll('[data-rename]').forEach((b) =>
-      (b.onclick = () => walletModal(b.dataset.rename, b.dataset.name)));
+    $('#view').querySelectorAll('[data-wallet-tab]').forEach((b) =>
+      (b.onclick = () => { state.walletTab = b.dataset.walletTab; render(); }));
+    $('#view').querySelectorAll('[data-wallet-edit]').forEach((b) =>
+      (b.onclick = () => {
+        const wallet = all.wallets.find((w) => String(w.wallet_id) === b.dataset.walletEdit);
+        if (wallet) walletModal(wallet);
+      }));
+    $('#view').querySelectorAll('[data-wallet-restore]').forEach((b) =>
+      (b.onclick = () => guard(async () => {
+        await api('POST', `/api/wallets/${b.dataset.walletRestore}/restore`);
+        toast('Đã kích hoạt lại ví.', 'success');
+        render();
+      })));
     $('#view').querySelectorAll('[data-archive]').forEach((b) =>
       (b.onclick = () => guard(async () => {
         if (!confirm('Lưu trữ ví này? Ví sẽ không còn hiển thị khi tạo giao dịch mới.')) return;
@@ -833,11 +859,22 @@
       (b.onclick = () => categoryModal(b.dataset.catEdit, b.dataset.catName)));
   };
 
-  function walletModal(id = null, name = '') {
+  function walletModal(wallet = null) {
     openModal(
-      id ? 'Đổi tên ví' : 'Thêm ví',
-      id
-        ? field('Tên ví', 'name', 'text', '', `required maxlength="100" value="${esc(name)}"`)
+      wallet ? 'Chỉnh sửa ví' : 'Thêm ví',
+      wallet
+        ? `${field('Tên ví', 'name', 'text', '', `required maxlength="100" value="${esc(wallet.wallet_name)}"`)}
+           <div class="form-row">
+             <div class="field"><label>Tên ngân hàng / ví điện tử</label><input name="provider" maxlength="50" value="${esc(wallet.provider || '')}" placeholder="Ví dụ: Vietcombank"></div>
+             <div class="field"><label>4 số cuối tài khoản</label><input name="accountLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" value="${esc(wallet.account_last4 || '')}" placeholder="1234"></div>
+           </div>
+           <div class="form-row">
+             <div class="field"><label>Biểu tượng</label>${select('icon', [
+               { value: 'wallet', label: 'Ví' }, { value: 'bank', label: 'Ngân hàng' },
+               { value: 'card', label: 'Thẻ' }, { value: 'cash', label: 'Tiền mặt' },
+             ], wallet.wallet_icon || 'wallet')}</div>
+             <div class="field"><label>Màu nhận diện</label><input type="color" name="color" value="${esc(wallet.wallet_color || '#2563EB')}"></div>
+           </div>`
         : `${field('Tên ví', 'name', 'text', '', 'required maxlength="100"')}
            <div class="field"><label>Loại ví</label>${select('type', [
              { value: 'CASH', label: 'Tiền mặt' },
@@ -845,40 +882,61 @@
              { value: 'EWALLET', label: 'Ví điện tử' },
              { value: 'CREDIT', label: 'Thẻ tín dụng' },
            ])}</div>
-        <div class="field" id="wallet-provider-field"><label>Tài khoản / ngân hàng</label>
-          <select id="wallet-provider">
-            <option value="">Tùy chỉnh</option>
-            <option value="Vietcombank">Vietcombank</option>
-            <option value="Techcombank">Techcombank</option>
-            <option value="MB Bank">MB Bank</option>
-            <option value="TPBank">TPBank</option>
-            <option value="BIDV">BIDV</option>
-            <option value="MoMo">MoMo</option>
-            <option value="ZaloPay">ZaloPay</option>
-            <option value="VNPay">VNPay</option>
-          </select>
-        </div>
-           <div class="field"><label>Loại tiền</label>${select('currency', [
-             { value: 'VND', label: 'VND - Đồng' },
-             { value: 'USD', label: 'USD - Đô la Mỹ' },
-             { value: 'EUR', label: 'EUR - Euro' },
-           ])}</div>`,
+           <div class="field" id="wallet-provider-field"><label>Tài khoản / ngân hàng</label><select id="wallet-provider" name="provider">
+             <option value="">Tùy chỉnh</option>
+             <option value="Vietcombank">Vietcombank</option>
+             <option value="Techcombank">Techcombank</option>
+             <option value="MB Bank">MB Bank</option>
+             <option value="TPBank">TPBank</option>
+             <option value="BIDV">BIDV</option>
+             <option value="MoMo">MoMo</option>
+             <option value="ZaloPay">ZaloPay</option>
+             <option value="VNPay">VNPay</option>
+           </select></div>
+           <div class="form-row">
+             <div class="field"><label>Loại tiền</label>${select('currency', [
+               { value: 'VND', label: 'VND - Đồng' }, { value: 'USD', label: 'USD - Đô la Mỹ' }, { value: 'EUR', label: 'EUR - Euro' },
+             ])}</div>
+             <div class="field" id="initial-balance-field"><label>Số dư ban đầu</label><input type="number" name="initialBalance" min="0" step="1" value="0"></div>
+           </div>
+           <div class="form-row">
+             <div class="field"><label>Biểu tượng</label>${select('icon', [
+               { value: 'wallet', label: 'Ví' }, { value: 'bank', label: 'Ngân hàng' },
+               { value: 'card', label: 'Thẻ' }, { value: 'cash', label: 'Tiền mặt' },
+             ])}</div>
+             <div class="field"><label>Màu nhận diện</label><input type="color" name="color" value="#2563EB"></div>
+           </div>
+           <div class="field"><label>4 số cuối tài khoản (tùy chọn)</label><input name="accountLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234"></div>`,
       async (fd) => {
-        if (id) await api('PUT', `/api/wallets/${id}`, { name: fd.get('name') });
-        else await api('POST', '/api/wallets', { name: fd.get('name'), type: fd.get('type'), currency: fd.get('currency') });
-        toast('Đã lưu ví.', 'success');
+        const body = {
+          name: fd.get('name'),
+          provider: fd.get('provider') || null,
+          accountLast4: fd.get('accountLast4') || null,
+          icon: fd.get('icon') || 'wallet',
+          color: fd.get('color') || '#2563EB',
+        };
+        if (wallet) await api('PUT', `/api/wallets/${wallet.wallet_id}`, body);
+        else await api('POST', '/api/wallets', {
+          ...body,
+          type: fd.get('type'),
+          currency: fd.get('currency'),
+          initialBalance: Number(fd.get('initialBalance') || 0),
+        });
+        toast(wallet ? 'Đã cập nhật ví.' : 'Đã thêm ví.', 'success');
         render();
       },
       {
         afterRender: (form) => {
-          if (id) return;
+          if (wallet) return;
           const type = form.elements.type;
           const provider = form.querySelector('#wallet-provider');
           const name = form.elements.name;
           const providerField = form.querySelector('#wallet-provider-field');
+          const initialField = form.querySelector('#initial-balance-field');
           const sync = () => {
             const isPreset = type.value === 'BANK' || type.value === 'EWALLET';
             providerField.style.display = isPreset ? '' : 'none';
+            if (initialField) initialField.style.display = type.value === 'CREDIT' ? 'none' : '';
             provider.innerHTML = type.value === 'BANK'
               ? '<option value="">Tùy chỉnh</option><option>Vietcombank</option><option>Techcombank</option><option>MB Bank</option><option>TPBank</option><option>BIDV</option>'
               : type.value === 'EWALLET'

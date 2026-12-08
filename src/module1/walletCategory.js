@@ -14,25 +14,31 @@ class WalletService {
     this.pool = pool;
   }
 
-  async createWallet(userId, { name, type, currency = 'VND' }) {
+  async createWallet(userId, raw) {
+    const { name, type, currency = 'VND', provider = null, accountLast4 = null, icon = 'wallet', color = '#2563EB' } = raw;
     if (!name || !name.trim()) throw new AppError(400, 'Tên ví không được để trống.');
     if (!WALLET_TYPES.includes(type)) throw new AppError(400, 'Loại ví không hợp lệ.');
     if (!CURRENCIES.includes(currency)) throw new AppError(400, 'Loại tiền không được hỗ trợ.');
+    const initialBalance = raw.initialBalance === undefined ? 0 : Number(raw.initialBalance);
+    if (!Number.isInteger(initialBalance) || initialBalance < 0) throw new AppError(400, 'Số dư ban đầu không hợp lệ.');
+    if (type === 'CREDIT' && initialBalance !== 0) throw new AppError(400, 'Thẻ tín dụng không dùng số dư ban đầu.');
+    const cleanLast4 = accountLast4 ? String(accountLast4).replace(/\D/g, '').slice(-4) : null;
     const { rows } = await this.pool.query(
-      `INSERT INTO wallets (user_id, wallet_name, wallet_type, currency)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [userId, name.trim(), type, currency]
+      `INSERT INTO wallets (user_id, wallet_name, wallet_type, currency, balance, provider, account_last4, wallet_icon, wallet_color)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [userId, name.trim(), type, currency, initialBalance, provider ? String(provider).trim().slice(0, 50) : null,
+       cleanLast4 || null, String(icon).slice(0, 30), /^#[0-9A-F]{6}$/i.test(color) ? color : '#2563EB']
     );
     return rows[0];
   }
 
   // Ví đang hoạt động và tổng số dư (FR-04)
-  async listWallets(userId) {
+  async listWallets(userId, includeArchived = false) {
     const { rows } = await this.pool.query(
       `SELECT * FROM wallets
-        WHERE user_id = $1 AND is_archived = FALSE
+        WHERE user_id = $1 AND ($2::boolean OR is_archived = FALSE)
         ORDER BY wallet_id`,
-      [userId]
+      [userId, includeArchived]
     );
     // Không cộng lẫn các loại tiền khác nhau: tổng được tính riêng cho từng loại
     const totals = {};
@@ -42,12 +48,24 @@ class WalletService {
     return { wallets: rows, totals };
   }
 
-  async renameWallet(userId, walletId, name) {
+  async renameWallet(userId, walletId, raw) {
+    const name = typeof raw === 'string' ? raw : raw?.name;
     if (!name || !name.trim()) throw new AppError(400, 'Tên ví không được để trống.');
+    const provider = typeof raw === 'string' ? null : raw.provider;
+    const accountLast4 = typeof raw === 'string' ? null : raw.accountLast4;
+    const cleanLast4 = accountLast4 ? String(accountLast4).replace(/\D/g, '').slice(-4) : null;
+    const icon = typeof raw === 'string' ? null : raw.icon;
+    const color = typeof raw === 'string' ? null : raw.color;
     const { rows } = await this.pool.query(
-      `UPDATE wallets SET wallet_name = $1
-        WHERE wallet_id = $2 AND user_id = $3 RETURNING *`,
-      [name.trim(), walletId, userId]
+      `UPDATE wallets SET wallet_name = $1,
+        provider = COALESCE($2, provider),
+        account_last4 = CASE WHEN $3::varchar IS NULL THEN account_last4 ELSE $3 END,
+        wallet_icon = COALESCE($4, wallet_icon),
+        wallet_color = COALESCE($5, wallet_color)
+        WHERE wallet_id = $6 AND user_id = $7 RETURNING *`,
+      [name.trim(), provider ? String(provider).trim().slice(0, 50) : null, cleanLast4 || null,
+       icon ? String(icon).slice(0, 30) : null, /^#[0-9A-F]{6}$/i.test(color || '') ? color : null,
+       walletId, userId]
     );
     if (!rows[0]) throw new AppError(404, 'Không tìm thấy ví.');
     return rows[0];
@@ -57,6 +75,16 @@ class WalletService {
   async archiveWallet(userId, walletId) {
     const { rows } = await this.pool.query(
       `UPDATE wallets SET is_archived = TRUE
+        WHERE wallet_id = $1 AND user_id = $2 RETURNING *`,
+      [walletId, userId]
+    );
+    if (!rows[0]) throw new AppError(404, 'Không tìm thấy ví.');
+    return rows[0];
+  }
+
+  async restoreWallet(userId, walletId) {
+    const { rows } = await this.pool.query(
+      `UPDATE wallets SET is_archived = FALSE
         WHERE wallet_id = $1 AND user_id = $2 RETURNING *`,
       [walletId, userId]
     );

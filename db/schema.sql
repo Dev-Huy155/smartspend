@@ -45,6 +45,10 @@ CREATE TABLE wallets (
     currency     CHAR(3) NOT NULL DEFAULT 'VND' CHECK (currency IN ('VND', 'USD', 'EUR')),
     balance      NUMERIC(15,0) NOT NULL DEFAULT 0,
     is_archived  BOOLEAN NOT NULL DEFAULT FALSE,
+    provider     VARCHAR(50),
+    account_last4 VARCHAR(4),
+    wallet_icon  VARCHAR(30) NOT NULL DEFAULT 'wallet',
+    wallet_color VARCHAR(7) NOT NULL DEFAULT '#2563EB',
     CONSTRAINT uq_wallet_name UNIQUE (user_id, wallet_name),
     CONSTRAINT ck_balance_nonnegative CHECK (wallet_type = 'CREDIT' OR balance >= 0)  -- BR-03
 );
