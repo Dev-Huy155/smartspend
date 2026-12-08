@@ -50,6 +50,15 @@ class NotificationService {
     await this.pool.query('UPDATE notifications SET is_read = TRUE WHERE user_id = $1', [userId]);
     return { read: true };
   }
+
+  async remove(userId, id) {
+    const { rowCount } = await this.pool.query(
+      'DELETE FROM notifications WHERE notification_id = $1 AND user_id = $2',
+      [id, userId]
+    );
+    if (rowCount !== 1) throw new AppError(404, 'Không tìm thấy thông báo.');
+    return { deleted: true };
+  }
 }
 
 module.exports = { NotificationService, DbNotificationChannel };

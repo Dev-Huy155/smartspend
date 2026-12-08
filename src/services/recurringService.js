@@ -56,6 +56,33 @@ class RecurringService {
     return rows[0];
   }
 
+  async update(userId, id, raw) {
+    const amount = Number(raw.amount);
+    if (!Number.isInteger(amount) || amount <= 0) throw new AppError(400, 'Số tiền phải là số nguyên lớn hơn 0.');
+    if (!['INCOME', 'EXPENSE'].includes(raw.type)) throw new AppError(400, 'Loại giao dịch định kỳ không hợp lệ.');
+    if (!FREQUENCIES.includes(raw.frequency)) throw new AppError(400, 'Tần suất không hợp lệ.');
+    if (!isValidDate(raw.startDate)) throw new AppError(400, 'Ngày bắt đầu không hợp lệ.');
+    const { rows } = await this.pool.query(
+      `UPDATE recurring_transactions r SET
+         wallet_id = w.wallet_id,
+         category_id = c.category_id,
+         tx_type = $4,
+         amount = $5,
+         frequency = $6,
+         next_run_date = $7,
+         note = $8
+       FROM wallets w, categories c
+       WHERE r.recurring_id = $1 AND r.user_id = $2
+         AND w.wallet_id = $3 AND w.user_id = $2 AND w.is_archived = FALSE
+         AND c.category_id = $9 AND c.cat_type = $4 AND (c.is_default OR c.user_id = $2)
+       RETURNING r.*`,
+      [id, userId, Number(raw.walletId), raw.type, amount, raw.frequency, raw.startDate,
+        raw.note ? String(raw.note).slice(0, 255) : null, Number(raw.categoryId)]
+    );
+    if (!rows[0]) throw new AppError(400, 'Không tìm thấy hoặc ví/danh mục không hợp lệ.');
+    return rows[0];
+  }
+
   async remove(userId, id) {
     const { rowCount } = await this.pool.query(
       'DELETE FROM recurring_transactions WHERE recurring_id = $1 AND user_id = $2',

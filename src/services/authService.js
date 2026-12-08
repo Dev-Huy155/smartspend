@@ -191,6 +191,46 @@ class AuthService {
     return { token: signToken(u), user: publicUser(u) };
   }
 
+  async loginWithGoogle({ sub, email, name }) {
+    if (!sub || !email) throw new AppError(400, 'Thông tin tài khoản Google không hợp lệ.');
+    email = String(email).trim().toLowerCase();
+    const client = await this.pool.connect();
+    let user;
+    try {
+      await client.query('BEGIN');
+      const linked = await client.query(
+        'SELECT * FROM users WHERE google_subject = $1 OR email = $2',
+        [sub, email]
+      );
+      user = linked.rows[0];
+      if (user) {
+        if (user.status === 'LOCKED') throw new AppError(403, 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.');
+        await client.query(
+          `UPDATE users SET google_subject = COALESCE(google_subject, $1),
+                           auth_provider = CASE WHEN google_subject IS NULL THEN 'GOOGLE' ELSE auth_provider END
+           WHERE user_id = $2`,
+          [sub, user.user_id]
+        );
+      } else {
+        const inserted = await client.query(
+          `INSERT INTO users (email, full_name, auth_provider, google_subject)
+           VALUES ($1, $2, 'GOOGLE', $3) RETURNING *`,
+          [email, String(name || email.split('@')[0]).trim().slice(0, 100), sub]
+        );
+        user = inserted.rows[0];
+        await this.walletService.seedDefaults(user.user_id, client);
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err instanceof AppError ? err : fromDatabaseError(err);
+    } finally {
+      client.release();
+    }
+    await audit(user.user_id, 'LOGIN_GOOGLE', 'Đăng nhập bằng Google', this.pool);
+    return { token: signToken(user), user: publicUser(user) };
+  }
+
   async changePassword(userId, oldPassword, newPassword) {
     const { rows } = await this.pool.query('SELECT password_hash FROM users WHERE user_id = $1', [userId]);
     if (!rows[0] || !(await bcrypt.compare(String(oldPassword || ''), rows[0].password_hash))) {

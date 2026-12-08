@@ -66,6 +66,22 @@ class GoalService {
     return goal;
   }
 
+  async update(userId, goalId, { name, target, deadline }) {
+    const amount = Number(target);
+    if (!name || !String(name).trim()) throw new AppError(400, 'Vui lòng nhập tên mục tiêu.');
+    if (!Number.isInteger(amount) || amount <= 0) throw new AppError(400, 'Số tiền mục tiêu phải lớn hơn 0.');
+    const { rows } = await this.pool.query(
+      `UPDATE savings_goals
+        SET goal_name = $1, target_amount = $2, deadline = $3,
+            status = CASE WHEN current_amount >= $2 THEN 'COMPLETED' ELSE 'ACTIVE' END
+        WHERE goal_id = $4 AND user_id = $5
+        RETURNING *`,
+      [String(name).trim().slice(0, 100), amount, deadline || null, goalId, userId]
+    );
+    if (!rows[0]) throw new AppError(404, 'Không tìm thấy mục tiêu.');
+    return rows[0];
+  }
+
   async remove(userId, goalId) {
     const { rowCount } = await this.pool.query(
       'DELETE FROM savings_goals WHERE goal_id = $1 AND user_id = $2',

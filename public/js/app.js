@@ -216,6 +216,11 @@
               <div class="form-error" id="auth-error"></div>
               <button type="submit" class="btn-primary" style="width:100%;height:46px">${mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
             </form>
+            <div style="display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--muted);font-size:12px"><span style="height:1px;background:var(--border);flex:1"></span>hoặc<span style="height:1px;background:var(--border);flex:1"></span></div>
+            <button type="button" id="google-login" style="width:100%;height:46px;background:#fff;color:#334155">
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.26-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.71-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72A5.41 5.41 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.46.35 2.84.96 4.05l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.34l2.58-2.58A8.65 8.65 0 0 0 9 0 9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>
+              Tiếp tục với Google
+            </button>
           </div>
         </main>
       </div>`;
@@ -223,8 +228,29 @@
     $('#app').querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => renderAuth(b.dataset.tab)));
     const forgotLink = $('#forgot-link');
     if (forgotLink) forgotLink.onclick = (e) => { e.preventDefault(); renderForgot(); };
+    $('#google-login').onclick = () => { location.href = '/api/auth/google'; };
+    const passwordInput = $('#f-password');
+    if (passwordInput) {
+      passwordInput.style.paddingRight = '46px';
+      const wrap = passwordInput.parentElement;
+      wrap.style.position = 'relative';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'password-toggle';
+      toggle.textContent = 'Hiện';
+      toggle.setAttribute('aria-label', 'Hiện hoặc ẩn mật khẩu');
+      toggle.onclick = () => {
+        const show = passwordInput.type === 'password';
+        passwordInput.type = show ? 'text' : 'password';
+        toggle.textContent = show ? 'Ẩn' : 'Hiện';
+      };
+      wrap.appendChild(toggle);
+    }
     $('#auth-form').onsubmit = async (e) => {
       e.preventDefault();
+      const submit = e.target.querySelector('[type=submit]');
+      submit.disabled = true;
+      submit.textContent = 'Đang xử lý...';
       const body = Object.fromEntries(new FormData(e.target));
       try {
         const data = await api('POST', mode === 'login' ? '/api/auth/login' : '/api/auth/register', body);
@@ -232,6 +258,8 @@
         go('#/dashboard');
       } catch (err) {
         $('#auth-error').textContent = err.message;
+        submit.disabled = false;
+        submit.textContent = mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản';
       }
     };
   }
@@ -447,6 +475,25 @@
   }
 
   async function draw() {
+    const googleLogin = location.hash.match(/^#google=(.+)$/);
+    if (googleLogin) {
+      try {
+        const token = decodeURIComponent(googleLogin[1]);
+        const temp = state.token;
+        state.token = token;
+        const user = await api('GET', '/api/auth/me');
+        setSession(token, user);
+        history.replaceState(null, '', '#/dashboard');
+        state.token = token;
+      } catch (err) {
+        state.token = null;
+        localStorage.removeItem('ss_token');
+        history.replaceState(null, '', '#/');
+        renderAuth();
+        toast('Không thể đăng nhập bằng Google. Vui lòng thử lại.', 'error');
+        return;
+      }
+    }
     if (!state.token) {
       const reset = location.hash.match(/^#reset=([A-Za-z0-9_-]+)$/);
       return reset ? renderReset(reset[1]) : renderAuth();
@@ -733,7 +780,7 @@
       <tr>
         <td>${esc(c.category_name)}</td>
         <td>${c.is_default ? '<span class="tag default">Mặc định</span>' : '<span class="tag">Của bạn</span>'}</td>
-        <td class="num">${c.is_default ? '' : `<button class="btn-small btn-danger" data-cat-archive="${c.category_id}">Lưu trữ</button>`}</td>
+        <td class="num">${c.is_default ? '' : `<div style="display:flex;justify-content:flex-end;gap:6px"><button class="btn-small" data-cat-edit="${c.category_id}" data-cat-name="${esc(c.category_name)}">Sửa</button><button class="btn-small btn-danger" data-cat-archive="${c.category_id}">Lưu trữ</button></div>`}</td>
       </tr>`).join('')}</tbody></table>`;
   }
 
@@ -782,6 +829,8 @@
         toast('Đã lưu trữ danh mục.', 'success');
         render();
       })));
+    $('#view').querySelectorAll('[data-cat-edit]').forEach((b) =>
+      (b.onclick = () => categoryModal(b.dataset.catEdit, b.dataset.catName)));
   };
 
   function walletModal(id = null, name = '') {
@@ -796,6 +845,19 @@
              { value: 'EWALLET', label: 'Ví điện tử' },
              { value: 'CREDIT', label: 'Thẻ tín dụng' },
            ])}</div>
+        <div class="field" id="wallet-provider-field"><label>Tài khoản / ngân hàng</label>
+          <select id="wallet-provider">
+            <option value="">Tùy chỉnh</option>
+            <option value="Vietcombank">Vietcombank</option>
+            <option value="Techcombank">Techcombank</option>
+            <option value="MB Bank">MB Bank</option>
+            <option value="TPBank">TPBank</option>
+            <option value="BIDV">BIDV</option>
+            <option value="MoMo">MoMo</option>
+            <option value="ZaloPay">ZaloPay</option>
+            <option value="VNPay">VNPay</option>
+          </select>
+        </div>
            <div class="field"><label>Loại tiền</label>${select('currency', [
              { value: 'VND', label: 'VND - Đồng' },
              { value: 'USD', label: 'USD - Đô la Mỹ' },
@@ -806,20 +868,47 @@
         else await api('POST', '/api/wallets', { name: fd.get('name'), type: fd.get('type'), currency: fd.get('currency') });
         toast('Đã lưu ví.', 'success');
         render();
+      },
+      {
+        afterRender: (form) => {
+          if (id) return;
+          const type = form.elements.type;
+          const provider = form.querySelector('#wallet-provider');
+          const name = form.elements.name;
+          const providerField = form.querySelector('#wallet-provider-field');
+          const sync = () => {
+            const isPreset = type.value === 'BANK' || type.value === 'EWALLET';
+            providerField.style.display = isPreset ? '' : 'none';
+            provider.innerHTML = type.value === 'BANK'
+              ? '<option value="">Tùy chỉnh</option><option>Vietcombank</option><option>Techcombank</option><option>MB Bank</option><option>TPBank</option><option>BIDV</option>'
+              : type.value === 'EWALLET'
+                ? '<option value="">Tùy chỉnh</option><option>MoMo</option><option>ZaloPay</option><option>VNPay</option>'
+                : '<option value="">Tùy chỉnh</option>';
+          };
+          type.onchange = sync;
+          provider.onchange = () => { if (provider.value) name.value = provider.value; };
+          sync();
+        },
       }
     );
   }
 
-  function categoryModal() {
+  function categoryModal(id = null, currentName = '') {
     openModal(
-      'Thêm danh mục',
-      `${field('Tên danh mục', 'name', 'text', '', 'required maxlength="100"')}
-       <div class="field"><label>Loại</label>${select('type', [
+      id ? 'Sửa danh mục' : 'Thêm danh mục',
+      `${field('Tên danh mục', 'name', 'text', '', `required maxlength="100" value="${esc(currentName)}"`)}
+       ${id ? '' : `<div class="field"><label>Loại</label>${select('type', [
          { value: 'EXPENSE', label: 'Chi tiêu' },
          { value: 'INCOME', label: 'Thu nhập' },
        ])}</div>
-       <div class="field"><label>Danh mục cha (tùy chọn)</label><select name="parentId" id="parent-select"></select></div>`,
+       <div class="field"><label>Danh mục cha (tùy chọn)</label><select name="parentId" id="parent-select"></select></div>`}`,
       async (fd) => {
+        if (id) {
+          await api('PUT', `/api/categories/${id}`, { name: fd.get('name') });
+          toast('Đã cập nhật danh mục.', 'success');
+          render();
+          return;
+        }
         const parent = fd.get('parentId');
         await api('POST', '/api/categories', {
           name: fd.get('name'),
@@ -831,6 +920,7 @@
       },
       {
         afterRender: (form) => {
+          if (id) return;
           const sync = async () => {
             const r = await refs();
             const t = form.elements.type.value;
@@ -917,6 +1007,7 @@
   // ---------- Định kỳ & tiết kiệm ----------
   VIEWS['#/planning'] = async () => {
     const [rec, goals] = await Promise.all([api('GET', '/api/recurring'), api('GET', '/api/goals')]);
+    state.recurringById = Object.fromEntries(rec.map((x) => [x.recurring_id, x]));
     $('#view').innerHTML = `
       <div class="toolbar">
         <h1>Định kỳ & tiết kiệm</h1>
@@ -938,7 +1029,7 @@
               <td>${LABEL.freq[x.frequency]}</td>
               <td>${dmy(x.next_run_date)}</td>
               <td><button class="btn-small" data-rec-toggle="${x.recurring_id}">${x.is_active ? 'Đang chạy' : 'Tạm dừng'}</button></td>
-              <td class="num"><button class="btn-small btn-danger" data-rec-del="${x.recurring_id}">Xóa</button></td>
+              <td class="num"><div style="display:flex;justify-content:flex-end;gap:6px"><button class="btn-small" data-rec-edit="${x.recurring_id}">Sửa</button><button class="btn-small btn-danger" data-rec-del="${x.recurring_id}">Xóa</button></div></td>
             </tr>`).join('')}</tbody></table></div>`
           : '<div class="empty">Chưa có giao dịch định kỳ.</div>'}
       </div>
@@ -952,6 +1043,7 @@
             <div class="muted">${vnd(g.current_amount)} / ${vnd(g.target_amount)} · ${g.percent}%${g.deadline ? ' · hạn ' + dmy(g.deadline) : ''}</div>
             <div style="margin-top:10px;display:flex;gap:6px">
               ${g.status === 'ACTIVE' ? `<button class="btn-small btn-primary" data-goal-add="${g.goal_id}">Góp tiền</button>` : ''}
+              <button class="btn-small" data-goal-edit="${g.goal_id}" data-goal-name="${esc(g.goal_name)}" data-goal-target="${g.target_amount}" data-goal-deadline="${g.deadline ? dmy(g.deadline).split('/').reverse().join('-') : ''}">Sửa</button>
               <button class="btn-small btn-danger" data-goal-del="${g.goal_id}">Xóa</button>
             </div>
           </div>`).join('')}</div>`
@@ -967,6 +1059,8 @@
     $('#btn-add-goal').onclick = () => goalModal();
     $('#view').querySelectorAll('[data-rec-toggle]').forEach((b) =>
       (b.onclick = () => guard(async () => { await api('POST', `/api/recurring/${b.dataset.recToggle}/toggle`); render(); })));
+    $('#view').querySelectorAll('[data-rec-edit]').forEach((b) =>
+      (b.onclick = () => guard(() => recurringModal(state.recurringById[b.dataset.recEdit]))));
     $('#view').querySelectorAll('[data-rec-del]').forEach((b) =>
       (b.onclick = () => guard(async () => {
         if (!confirm('Xóa giao dịch định kỳ này? Các giao dịch đã sinh ra vẫn được giữ.')) return;
@@ -975,6 +1069,13 @@
       })));
     $('#view').querySelectorAll('[data-goal-add]').forEach((b) =>
       (b.onclick = () => goalContributeModal(b.dataset.goalAdd)));
+    $('#view').querySelectorAll('[data-goal-edit]').forEach((b) =>
+      (b.onclick = () => goalModal({
+        id: b.dataset.goalEdit,
+        name: b.dataset.goalName,
+        target: b.dataset.goalTarget,
+        deadline: b.dataset.goalDeadline,
+      })));
     $('#view').querySelectorAll('[data-goal-del]').forEach((b) =>
       (b.onclick = () => guard(async () => {
         if (!confirm('Xóa mục tiêu này?')) return;
@@ -983,30 +1084,30 @@
       })));
   };
 
-  async function recurringModal() {
+  async function recurringModal(item = null) {
     const r = await refs();
     const walletOpts = r.wallets.map((w) => ({ value: w.wallet_id, label: w.wallet_name }));
     openModal(
-      'Thêm giao dịch định kỳ',
+      item ? 'Sửa giao dịch định kỳ' : 'Thêm giao dịch định kỳ',
       `
         <div class="field"><label>Loại</label>${select('type', [
           { value: 'EXPENSE', label: '▼ Chi tiêu' },
           { value: 'INCOME', label: '▲ Thu nhập' },
-        ])}</div>
+          ], item ? item.tx_type : 'EXPENSE')}</div>
         <div class="form-row">
-          <div class="field"><label>Số tiền (VND)</label><input type="number" name="amount" min="1" required></div>
-          <div class="field"><label>Tần suất</label>${select('frequency', Object.entries(LABEL.freq).map(([v, l]) => ({ value: v, label: l })))}</div>
+          <div class="field"><label>Số tiền (VND)</label><input type="number" name="amount" min="1" required value="${item ? esc(item.amount) : ''}"></div>
+          <div class="field"><label>Tần suất</label>${select('frequency', Object.entries(LABEL.freq).map(([v, l]) => ({ value: v, label: l })), item ? item.frequency : 'MONTHLY')}</div>
         </div>
         <div class="form-row">
-          <div class="field"><label>Ví</label>${select('walletId', walletOpts)}</div>
+          <div class="field"><label>Ví</label>${select('walletId', walletOpts, item ? item.wallet_id : '')}</div>
           <div class="field"><label>Danh mục</label><select name="categoryId" id="rec-cat"></select></div>
         </div>
         <div class="form-row">
-          <div class="field"><label>Bắt đầu từ ngày</label><input type="date" name="startDate" value="${todayVN()}" required></div>
-          <div class="field"><label>Ghi chú</label><input name="note" maxlength="255"></div>
+          <div class="field"><label>Bắt đầu từ ngày</label><input type="date" name="startDate" value="${item ? dmy(item.next_run_date).split('/').reverse().join('-') : todayVN()}" required></div>
+          <div class="field"><label>Ghi chú</label><input name="note" maxlength="255" value="${esc(item ? item.note || '' : '')}"></div>
         </div>`,
       async (fd) => {
-        await api('POST', '/api/recurring', {
+        const body = {
           type: fd.get('type'),
           amount: Number(fd.get('amount')),
           frequency: fd.get('frequency'),
@@ -1014,8 +1115,10 @@
           categoryId: Number(fd.get('categoryId')),
           startDate: fd.get('startDate'),
           note: fd.get('note') || null,
-        });
-        toast('Đã thêm giao dịch định kỳ.', 'success');
+        };
+        if (item) await api('PUT', `/api/recurring/${item.recurring_id}`, body);
+        else await api('POST', '/api/recurring', body);
+        toast(item ? 'Đã cập nhật giao dịch định kỳ.' : 'Đã thêm giao dịch định kỳ.', 'success');
         render();
       },
       {
@@ -1024,7 +1127,7 @@
             const t = form.elements.type.value;
             form.querySelector('#rec-cat').innerHTML = r.categories
               .filter((c) => c.cat_type === t)
-              .map((c) => `<option value="${c.category_id}">${esc(c.category_name)}</option>`)
+              .map((c) => `<option value="${c.category_id}" ${item && String(c.category_id) === String(item.category_id) ? 'selected' : ''}>${esc(c.category_name)}</option>`)
               .join('');
           };
           form.elements.type.onchange = sync;
@@ -1034,19 +1137,21 @@
     );
   }
 
-  function goalModal() {
+  function goalModal(goal = null) {
     openModal(
-      'Thêm mục tiêu tiết kiệm',
-      `${field('Tên mục tiêu', 'name', 'text', '', 'required maxlength="100"')}
-       ${field('Số tiền mục tiêu (VND)', 'target', 'number', '', 'required min="1" step="1"')}
-       ${field('Hạn chót (tùy chọn)', 'deadline', 'date')}`,
+      goal ? 'Sửa mục tiêu tiết kiệm' : 'Thêm mục tiêu tiết kiệm',
+      `${field('Tên mục tiêu', 'name', 'text', '', `required maxlength="100" value="${esc(goal ? goal.name : '')}"`)}
+       ${field('Số tiền mục tiêu (VND)', 'target', 'number', '', `required min="1" step="1" value="${goal ? esc(goal.target) : ''}"`)}
+       ${field('Hạn chót (tùy chọn)', 'deadline', 'date', '', `value="${goal ? esc(goal.deadline || '') : ''}"`)}`,
       async (fd) => {
-        await api('POST', '/api/goals', {
+        const body = {
           name: fd.get('name'),
           target: Number(fd.get('target')),
           deadline: fd.get('deadline') || null,
-        });
-        toast('Đã thêm mục tiêu.', 'success');
+        };
+        if (goal) await api('PUT', `/api/goals/${goal.id}`, body);
+        else await api('POST', '/api/goals', body);
+        toast(goal ? 'Đã cập nhật mục tiêu.' : 'Đã thêm mục tiêu.', 'success');
         render();
       }
     );
@@ -1181,10 +1286,11 @@
           ? list.map((n) => `
             <div class="notif ${n.isRead ? '' : 'unread'} ${n.level}" data-notif="${n.id}" data-unread="${n.isRead ? 0 : 1}">
               <span class="dot"></span>
-              <div>
+              <div style="flex:1">
                 <div>${esc(n.message)}</div>
                 <div class="muted">${new Date(n.createdAt).toLocaleString('vi-VN')}</div>
               </div>
+              <button type="button" class="btn-small btn-danger" data-notif-delete="${n.id}" title="Xóa thông báo" aria-label="Xóa thông báo">×</button>
             </div>`).join('')
           : '<div class="empty">Không có thông báo.</div>'}
       </div>`;
@@ -1197,6 +1303,16 @@
         if (el.dataset.unread === '1') await api('POST', `/api/notifications/${el.dataset.notif}/read`);
         render();
       })));
+    $('#view').querySelectorAll('[data-notif-delete]').forEach((b) =>
+      (b.onclick = (e) => {
+        e.stopPropagation();
+        guard(async () => {
+          if (!confirm('Xóa thông báo này?')) return;
+          await api('DELETE', `/api/notifications/${b.dataset.notifDelete}`);
+          toast('Đã xóa thông báo.', 'success');
+          render();
+        });
+      }));
   };
 
   // ---------- Quản trị ----------

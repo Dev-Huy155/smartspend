@@ -1,5 +1,6 @@
 // Ứng dụng Express: định tuyến REST API và phục vụ giao diện web (thư mục public/)
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const helmet = require('helmet');
 const { getPool } = require('./db');
@@ -92,6 +93,66 @@ function createApp(services = buildServices()) {
   app.post('/api/auth/register', wrap(async (req, res) => {
     res.status(201).json(await s.auth.register(req.body || {}));
   }));
+  app.get('/api/auth/google', (req, res) => {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) return res.status(503).send('Chưa cấu hình Google OAuth trên máy chủ.');
+    const state = crypto.randomBytes(24).toString('base64url');
+    res.cookie('google_oauth_state', state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: req.secure,
+      maxAge: 10 * 60 * 1000,
+    });
+    const redirectUri = `${process.env.APP_URL || 'http://localhost:3000'}/api/auth/google/callback`;
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+    });
+    res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+  });
+  app.get('/api/auth/google/callback', wrap(async (req, res) => {
+    const cookies = Object.fromEntries(String(req.headers.cookie || '').split(';').map((x) => {
+      const i = x.indexOf('=');
+      return i < 0 ? ['', ''] : [x.slice(0, i).trim(), decodeURIComponent(x.slice(i + 1).trim())];
+    }).filter(([k]) => k));
+    if (!req.query.state || req.query.state !== cookies.google_oauth_state) {
+      throw new AppError(400, 'Phiên xác thực Google không hợp lệ.');
+    }
+    if (req.query.error) throw new AppError(400, 'Người dùng đã hủy đăng nhập Google.');
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    if (!clientId || !clientSecret) throw new AppError(503, 'Chưa cấu hình Google OAuth trên máy chủ.');
+    const redirectUri = `${process.env.APP_URL || 'http://localhost:3000'}/api/auth/google/callback`;
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: String(req.query.code || ''),
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }),
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) throw new AppError(400, 'Không thể xác thực tài khoản Google.');
+    const profileRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const profile = await profileRes.json();
+    if (!profileRes.ok || !profile.id || !profile.email) throw new AppError(400, 'Không lấy được thông tin tài khoản Google.');
+    const result = await s.auth.loginWithGoogle({
+      sub: profile.id,
+      email: profile.email,
+      name: profile.name,
+    });
+    res.clearCookie('google_oauth_state');
+    res.redirect(`${process.env.APP_URL || 'http://localhost:3000'}/#google=${encodeURIComponent(result.token)}`);
+  }));
   app.post('/api/auth/login', wrap(async (req, res) => {
     res.json(await s.auth.login(req.body || {}));
   }));
@@ -160,6 +221,9 @@ function createApp(services = buildServices()) {
   app.post('/api/categories/:id/archive', wrap(async (req, res) => {
     res.json(await s.categoryService.archiveCategory(req.user.id, Number(req.params.id)));
   }));
+  app.put('/api/categories/:id', wrap(async (req, res) => {
+    res.json(await s.categoryService.updateCategory(req.user.id, Number(req.params.id), (req.body || {}).name));
+  }));
 
   // ---------- Giao dịch (Module 2) ----------
   app.get('/api/transactions', wrap(async (req, res) => {
@@ -223,6 +287,9 @@ function createApp(services = buildServices()) {
   app.post('/api/recurring/:id/toggle', wrap(async (req, res) => {
     res.json(await s.recurring.toggle(req.user.id, Number(req.params.id)));
   }));
+  app.put('/api/recurring/:id', wrap(async (req, res) => {
+    res.json(await s.recurring.update(req.user.id, Number(req.params.id), req.body || {}));
+  }));
   app.delete('/api/recurring/:id', wrap(async (req, res) => {
     res.json(await s.recurring.remove(req.user.id, Number(req.params.id)));
   }));
@@ -240,6 +307,9 @@ function createApp(services = buildServices()) {
   app.post('/api/goals/:id/contribute', wrap(async (req, res) => {
     res.json(await s.goals.contribute(req.user.id, Number(req.params.id), (req.body || {}).amount));
   }));
+  app.put('/api/goals/:id', wrap(async (req, res) => {
+    res.json(await s.goals.update(req.user.id, Number(req.params.id), req.body || {}));
+  }));
   app.delete('/api/goals/:id', wrap(async (req, res) => {
     res.json(await s.goals.remove(req.user.id, Number(req.params.id)));
   }));
@@ -253,6 +323,9 @@ function createApp(services = buildServices()) {
   }));
   app.post('/api/notifications/:id/read', wrap(async (req, res) => {
     res.json(await s.notifications.markRead(req.user.id, Number(req.params.id)));
+  }));
+  app.delete('/api/notifications/:id', wrap(async (req, res) => {
+    res.json(await s.notifications.remove(req.user.id, Number(req.params.id)));
   }));
 
   // ---------- Quản trị (FR-17, FR-18, FR-19) ----------

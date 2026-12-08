@@ -13,8 +13,10 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE TABLE users (
     user_id          SERIAL PRIMARY KEY,
     email            VARCHAR(150) NOT NULL UNIQUE,
-    password_hash    VARCHAR(255) NOT NULL,
+    password_hash    VARCHAR(255),
     full_name        VARCHAR(100) NOT NULL,
+    auth_provider    VARCHAR(20) NOT NULL DEFAULT 'LOCAL',
+    google_subject   VARCHAR(255) UNIQUE,
     role             VARCHAR(10)  NOT NULL DEFAULT 'SINHVIEN'
                      CHECK (role IN ('SINHVIEN', 'ADMIN')),
     status           VARCHAR(10)  NOT NULL DEFAULT 'ACTIVE'

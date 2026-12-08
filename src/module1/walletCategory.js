@@ -122,6 +122,18 @@ class CategoryService {
     if (!rows[0]) throw new AppError(404, 'Không tìm thấy danh mục của bạn.');
     return rows[0];
   }
+
+  async updateCategory(userId, categoryId, name) {
+    if (!name || !String(name).trim()) throw new AppError(400, 'Tên danh mục không được để trống.');
+    const { rows } = await this.pool.query(
+      `UPDATE categories SET category_name = $1
+        WHERE category_id = $2 AND user_id = $3 AND is_default = FALSE AND is_archived = FALSE
+        RETURNING *`,
+      [String(name).trim().slice(0, 100), categoryId, userId]
+    );
+    if (!rows[0]) throw new AppError(404, 'Không tìm thấy danh mục của bạn.');
+    return rows[0];
+  }
 }
 
 module.exports = { WalletService, CategoryService, WALLET_TYPES };
